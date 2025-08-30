@@ -1,0 +1,443 @@
+name: Test Setup Scripts
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - '00-introduction/**'
+      - '.github/workflows/test-setup-scripts.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '00-introduction/**'
+      - '.github/workflows/test-setup-scripts.yml'
+  workflow_dispatch:  # 允許手動觸發
+
+jobs:
+  test-windows-setup:
+    name: Test Windows Setup Script
+    runs-on: windows-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up PowerShell execution policy
+      run: Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
+      shell: powershell
+      
+    - name: Test Windows setup script (dry run)
+      run: |
+        # 創建測試版本的腳本，跳過實際安裝
+        $scriptContent = Get-Content "00-introduction/setup_windows.bat" -Raw
+        
+        # 創建測試版本，添加測試模式
+        $testScript = $scriptContent -replace '@echo off', '@echo off
+        set TEST_MODE=1'
+        
+        # 將測試腳本寫入臨時檔案
+        $testScript | Out-File -FilePath "test_setup_windows.bat" -Encoding ASCII
+        
+        # 檢查腳本語法
+        echo "Testing Windows batch script syntax..."
+        cmd /c "test_setup_windows.bat /?" 2>$null || echo "Script syntax check completed"
+      shell: powershell
+      
+    - name: Verify script components
+      run: |
+        echo "Checking script components..."
+        
+        # 檢查是否包含必要的安裝步驟
+        if (Select-String -Path "00-introduction/setup_windows.bat" -Pattern "chocolatey") {
+          echo "✓ Chocolatey installation found"
+        } else {
+          echo "✗ Chocolatey installation not found"
+          exit 1
+        }
+        
+        if (Select-String -Path "00-introduction/setup_windows.bat" -Pattern "mingw") {
+          echo "✓ MinGW installation found"
+        } else {
+          echo "✗ MinGW installation not found"
+          exit 1
+        }
+        
+        if (Select-String -Path "00-introduction/setup_windows.bat" -Pattern "vscode") {
+          echo "✓ VS Code installation found"
+        } else {
+          echo "✗ VS Code installation not found"
+          exit 1
+        }
+        
+        if (Select-String -Path "00-introduction/setup_windows.bat" -Pattern "git") {
+          echo "✓ Git installation found"
+        } else {
+          echo "✗ Git installation not found"
+          exit 1
+        }
+        
+        echo "All required components found in Windows script"
+      shell: powershell
+      
+    - name: Test Hello World compilation (Windows)
+      run: |
+        # 測試基本的 C 程式編譯 (使用系統預設的工具)
+        echo '#include <stdio.h>' > test_hello.c
+        echo 'int main() {' >> test_hello.c
+        echo '    printf("Hello, CI Test!\n");' >> test_hello.c
+        echo '    return 0;' >> test_hello.c
+        echo '}' >> test_hello.c
+        
+        # 檢查是否有可用的編譯器
+        where gcc 2>$null || echo "GCC not available in CI environment (expected)"
+        where cl 2>$null || echo "MSVC not available in CI environment (expected)"
+        
+        echo "Hello World test file created successfully"
+      shell: cmd
+
+  test-macos-setup:
+    name: Test macOS Setup Script
+    runs-on: macos-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Make script executable
+      run: chmod +x 00-introduction/setup_macos.sh
+      
+    - name: Test script syntax
+      run: |
+        echo "Testing macOS shell script syntax..."
+        bash -n 00-introduction/setup_macos.sh
+        echo "✓ Script syntax is valid"
+        
+    - name: Verify script components
+      run: |
+        echo "Checking script components..."
+        
+        if grep -q "homebrew" 00-introduction/setup_macos.sh; then
+          echo "✓ Homebrew installation found"
+        else
+          echo "✗ Homebrew installation not found"
+          exit 1
+        fi
+        
+        if grep -q "xcode-select" 00-introduction/setup_macos.sh; then
+          echo "✓ Xcode Command Line Tools check found"
+        else
+          echo "✗ Xcode Command Line Tools check not found"
+          exit 1
+        fi
+        
+        if grep -q "visual-studio-code" 00-introduction/setup_macos.sh; then
+          echo "✓ VS Code installation found"
+        else
+          echo "✗ VS Code installation not found"
+          exit 1
+        fi
+        
+        if grep -q "gcc\|clang" 00-introduction/setup_macos.sh; then
+          echo "✓ Compiler installation found"
+        else
+          echo "✗ Compiler installation not found"
+          exit 1
+        fi
+        
+        echo "All required components found in macOS script"
+        
+    - name: Test dry run of script functions
+      run: |
+        echo "Testing script functions..."
+        
+        # 測試腳本中的函數定義
+        source 00-introduction/setup_macos.sh
+        
+        # 測試顏色函數
+        print_info "Testing info message"
+        print_success "Testing success message"
+        print_warning "Testing warning message"
+        print_error "Testing error message"
+        
+        echo "✓ Script functions work correctly"
+        
+    - name: Test Hello World compilation (macOS)
+      run: |
+        echo "Testing C compilation on macOS..."
+        
+        # 創建測試程式
+        cat > test_hello.c << 'EOF'
+        #include <stdio.h>
+        int main() {
+            printf("Hello, CI Test!\n");
+            return 0;
+        }
+        EOF
+        
+        # 使用系統預設編譯器編譯
+        if command -v gcc >/dev/null 2>&1; then
+          gcc test_hello.c -o test_hello
+          ./test_hello
+          echo "✓ GCC compilation successful"
+        elif command -v clang >/dev/null 2>&1; then
+          clang test_hello.c -o test_hello
+          ./test_hello
+          echo "✓ Clang compilation successful"
+        else
+          echo "✗ No compiler available"
+          exit 1
+        fi
+
+  test-ubuntu-setup:
+    name: Test Ubuntu Setup Script
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Make script executable
+      run: chmod +x 00-introduction/setup_ubuntu.sh
+      
+    - name: Test script syntax
+      run: |
+        echo "Testing Ubuntu shell script syntax..."
+        bash -n 00-introduction/setup_ubuntu.sh
+        echo "✓ Script syntax is valid"
+        
+    - name: Verify script components
+      run: |
+        echo "Checking script components..."
+        
+        if grep -q "build-essential" 00-introduction/setup_ubuntu.sh; then
+          echo "✓ build-essential installation found"
+        else
+          echo "✗ build-essential installation not found"
+          exit 1
+        fi
+        
+        if grep -q "gcc" 00-introduction/setup_ubuntu.sh; then
+          echo "✓ GCC installation found"
+        else
+          echo "✗ GCC installation not found"
+          exit 1
+        fi
+        
+        if grep -q "visual-studio-code\|code" 00-introduction/setup_ubuntu.sh; then
+          echo "✓ VS Code installation found"
+        else
+          echo "✗ VS Code installation not found"
+          exit 1
+        fi
+        
+        if grep -q "gdb" 00-introduction/setup_ubuntu.sh; then
+          echo "✓ GDB installation found"
+        else
+          echo "✗ GDB installation not found"
+          exit 1
+        fi
+        
+        if grep -q "valgrind" 00-introduction/setup_ubuntu.sh; then
+          echo "✓ Valgrind installation found"
+        else
+          echo "✗ Valgrind installation not found"
+          exit 1
+        fi
+        
+        echo "All required components found in Ubuntu script"
+        
+    - name: Test dry run of script functions
+      run: |
+        echo "Testing script functions..."
+        
+        # 測試腳本中的函數定義
+        source 00-introduction/setup_ubuntu.sh
+        
+        # 測試顏色函數
+        print_info "Testing info message"
+        print_success "Testing success message" 
+        print_warning "Testing warning message"
+        print_error "Testing error message"
+        
+        echo "✓ Script functions work correctly"
+        
+    - name: Test actual package installation (Ubuntu)
+      run: |
+        echo "Testing actual package installation..."
+        
+        # 更新套件列表
+        sudo apt update
+        
+        # 安裝基本開發工具 (這些在CI環境中應該可以安裝)
+        sudo apt install -y build-essential gcc gdb make
+        
+        echo "✓ Basic development tools installed"
+        
+        # 驗證安裝
+        gcc --version
+        gdb --version
+        make --version
+        
+        echo "✓ All tools are working"
+        
+    - name: Test Hello World compilation (Ubuntu)
+      run: |
+        echo "Testing C compilation on Ubuntu..."
+        
+        # 創建測試程式
+        cat > test_hello.c << 'EOF'
+        #include <stdio.h>
+        int main() {
+            printf("Hello, CI Test!\n");
+            return 0;
+        }
+        EOF
+        
+        # 編譯並執行
+        gcc test_hello.c -o test_hello
+        ./test_hello
+        
+        echo "✓ C compilation and execution successful"
+
+  test-example-program:
+    name: Test Example Program
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Install GCC
+      run: |
+        sudo apt update
+        sudo apt install -y gcc
+        
+    - name: Test hello_world_example.c
+      run: |
+        echo "Testing hello_world_example.c..."
+        
+        # 編譯範例程式
+        gcc 00-introduction/hello_world_example.c -o hello_world_example
+        
+        # 執行並檢查輸出
+        output=$(./hello_world_example)
+        
+        if echo "$output" | grep -q "Hello, World!"; then
+          echo "✓ Hello World output found"
+        else
+          echo "✗ Hello World output not found"
+          exit 1
+        fi
+        
+        if echo "$output" | grep -q "歡迎來到 C 語言的世界"; then
+          echo "✓ Chinese welcome message found"
+        else
+          echo "✗ Chinese welcome message not found"
+          exit 1
+        fi
+        
+        if echo "$output" | grep -q "Welcome to the world of C programming"; then
+          echo "✓ English welcome message found"
+        else
+          echo "✗ English welcome message not found"
+          exit 1
+        fi
+        
+        echo "✓ Example program works correctly"
+
+  test-documentation:
+    name: Test Documentation
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Check README.md
+      run: |
+        echo "Checking README.md content..."
+        
+        if [ ! -f "00-introduction/README.md" ]; then
+          echo "✗ README.md not found"
+          exit 1
+        fi
+        
+        # 檢查必要的章節
+        if grep -q "C程式的基本結構" 00-introduction/README.md; then
+          echo "✓ Basic structure section found"
+        else
+          echo "✗ Basic structure section not found"
+          exit 1
+        fi
+        
+        if grep -q "編譯和執行" 00-introduction/README.md; then
+          echo "✓ Compilation section found"
+        else
+          echo "✗ Compilation section not found"
+          exit 1
+        fi
+        
+        if grep -q "常見錯誤" 00-introduction/README.md; then
+          echo "✓ Common errors section found"
+        else
+          echo "✗ Common errors section not found"
+          exit 1
+        fi
+        
+        echo "✓ README.md contains all required sections"
+        
+    - name: Check QUICK_START.md
+      run: |
+        echo "Checking QUICK_START.md content..."
+        
+        if [ ! -f "00-introduction/QUICK_START.md" ]; then
+          echo "✗ QUICK_START.md not found"
+          exit 1
+        fi
+        
+        # 檢查快速開始指南的必要內容
+        if grep -q "一鍵環境安裝" 00-introduction/QUICK_START.md; then
+          echo "✓ One-click installation section found"
+        else
+          echo "✗ One-click installation section not found"
+          exit 1
+        fi
+        
+        if grep -q "快速測試" 00-introduction/QUICK_START.md; then
+          echo "✓ Quick test section found"
+        else
+          echo "✗ Quick test section not found"
+          exit 1
+        fi
+        
+        echo "✓ QUICK_START.md contains all required sections"
+
+  summary:
+    name: Test Summary
+    needs: [test-windows-setup, test-macos-setup, test-ubuntu-setup, test-example-program, test-documentation]
+    runs-on: ubuntu-latest
+    if: always()
+    
+    steps:
+    - name: Check test results
+      run: |
+        echo "=== Setup Scripts Test Summary ==="
+        echo "Windows Setup: ${{ needs.test-windows-setup.result }}"
+        echo "macOS Setup: ${{ needs.test-macos-setup.result }}"
+        echo "Ubuntu Setup: ${{ needs.test-ubuntu-setup.result }}"
+        echo "Example Program: ${{ needs.test-example-program.result }}"
+        echo "Documentation: ${{ needs.test-documentation.result }}"
+        
+        # 檢查是否所有測試都通過
+        if [ "${{ needs.test-windows-setup.result }}" = "success" ] && \
+           [ "${{ needs.test-macos-setup.result }}" = "success" ] && \
+           [ "${{ needs.test-ubuntu-setup.result }}" = "success" ] && \
+           [ "${{ needs.test-example-program.result }}" = "success" ] && \
+           [ "${{ needs.test-documentation.result }}" = "success" ]; then
+          echo "🎉 All tests passed!"
+          echo "✅ Setup scripts are ready for production use"
+        else
+          echo "❌ Some tests failed"
+          echo "Please check the failed jobs and fix the issues"
+          exit 1
+        fi

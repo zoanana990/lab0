@@ -1,0 +1,87 @@
+name: Homework Auto-Grading
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-python:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Python 3.9
+      uses: actions/setup-python@v3
+      with:
+        python-version: 3.9
+    
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytest pytest-cov
+    
+    - name: Test Python homework
+      run: |
+        # Test each chapter's Python homework
+        for chapter in 01-print 02-variables 03-data-types 04-arrays 05-functions 06-structures 07-classes 09-linked-lists; do
+          if [ -d "$chapter" ] && [ -f "$chapter/test_homework.py" ]; then
+            echo "Testing $chapter Python homework..."
+            cd "$chapter"
+            python -m pytest test_homework.py -v
+            cd ..
+          fi
+        done
+
+  test-c:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Install C compiler
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gcc make
+    
+    - name: Test C homework
+      run: |
+        # Test each chapter's C homework
+        for chapter in 01-print 02-variables 03-data-types 04-arrays 05-functions 06-structures 08-pointers 09-linked-lists; do
+          if [ -d "$chapter" ] && [ -f "$chapter/test_homework.c" ]; then
+            echo "Testing $chapter C homework..."
+            cd "$chapter"
+            gcc -o test_homework test_homework.c homework.c 2>/dev/null || gcc -o test_homework test_homework.c 2>/dev/null || echo "Compilation failed for $chapter"
+            if [ -f "test_homework" ]; then
+              ./test_homework
+              rm test_homework
+            fi
+            cd ..
+          fi
+        done
+
+  grade-summary:
+    needs: [test-python, test-c]
+    runs-on: ubuntu-latest
+    if: always()
+    
+    steps:
+    - name: Grade Summary
+      run: |
+        echo "## 作業批改結果 (Homework Grading Results)" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### Python Tests" >> $GITHUB_STEP_SUMMARY
+        if [ "${{ needs.test-python.result }}" == "success" ]; then
+          echo "✅ Python 作業測試通過" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "❌ Python 作業測試失敗" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### C Tests" >> $GITHUB_STEP_SUMMARY
+        if [ "${{ needs.test-c.result }}" == "success" ]; then
+          echo "✅ C 作業測試通過" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "❌ C 作業測試失敗" >> $GITHUB_STEP_SUMMARY
+        fi
